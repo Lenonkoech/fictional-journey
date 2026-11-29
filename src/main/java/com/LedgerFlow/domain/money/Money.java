@@ -7,9 +7,7 @@ import io.vavr.control.Validation;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Currency;
-import lombok.Getter;
 
-@Getter
 public final class Money {
   private final Currency currency;
   private final BigDecimal amount;
@@ -17,6 +15,14 @@ public final class Money {
   private Money(BigDecimal amount, Currency currency) {
     this.currency = currency;
     this.amount = amount;
+  }
+
+  public Currency getCurrency() {
+    return currency;
+  }
+
+  public BigDecimal getAmount() {
+    return amount;
   }
 
   // Validates that amount input is not a negative value or null

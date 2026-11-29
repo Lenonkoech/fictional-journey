@@ -1,14 +1,13 @@
 package com.LedgerFlow.domain.money;
 
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Currency;
-
-import static org.assertj.core.api.Assertions.assertThat;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 class MoneyTest {
 
@@ -84,8 +83,7 @@ class MoneyTest {
     void shouldIdentifyMoneyState() {
       var positive = Money.create(KES, new BigDecimal("10")).get();
       var zero = Money.create(KES, BigDecimal.ZERO).get();
-      var negative =
-          positive.subtract(Money.create(KES, new BigDecimal("11")).get()).get();
+      var negative = positive.subtract(Money.create(KES, new BigDecimal("11")).get()).get();
 
       assertThat(positive.isPositive()).isTrue();
       assertThat(positive.isZero()).isFalse();
@@ -194,16 +192,14 @@ class MoneyTest {
     @DisplayName("convert from the exchange base currency")
     void shouldConvertMoney() {
       var money = Money.create(USD, new BigDecimal("10.00")).get();
-      var exchangeRate =
-          new ExchangeRate(USD, KES, new BigDecimal("129.456"));
+      var exchangeRate = new ExchangeRate(USD, KES, new BigDecimal("129.456"));
 
       var result = money.convertTo(exchangeRate);
 
       assertThat(result.isRight()).isTrue();
       assertThat(result.get().getCurrency()).isEqualTo(KES);
       assertThat(result.get().getAmount()).isEqualByComparingTo("1294.56");
-      assertThat(result.get().getAmount().scale())
-          .isEqualTo(KES.getDefaultFractionDigits());
+      assertThat(result.get().getAmount().scale()).isEqualTo(KES.getDefaultFractionDigits());
     }
 
     @Test
