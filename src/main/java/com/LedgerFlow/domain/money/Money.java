@@ -71,6 +71,13 @@ public final class Money {
     return Validation.combine(validateAmount(amount), validateCurrency(currency)).ap(Money::new);
   }
 
+  public static Validation<Seq<MoneyErrors>, Money> restore(Currency currency, BigDecimal amount) {
+    return Validation.combine(
+            Option.of(amount).toValidation((MoneyErrors) new MoneyErrors.MissingAmount()),
+            validateCurrency(currency))
+        .ap(Money::new);
+  }
+
   public Either<MoneyErrors, Money> add(Money other) {
     return ensureSameCurrency(this.currency, other.currency)
         .toEither()
