@@ -1,3 +1,26 @@
 spring:
   application:
-    name: app
+    name: ledgerflow
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/ledgerflow}
+    username: ${DB_USERNAME:ledgerflow}
+    password: ${DB_PASSWORD:ledgerflow}
+  flyway:
+    enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:ledgerflow}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:ledgerflow}
+    password: ${RABBITMQ_PASSWORD:ledgerflow}
+
+ledgerflow:
+  redis:
+    enabled: ${LEDGERFLOW_REDIS_ENABLED:false}
+  rabbit:
+    enabled: ${LEDGERFLOW_RABBIT_ENABLED:false}
+    poll-ms: 1000
