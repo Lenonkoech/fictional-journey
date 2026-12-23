@@ -1,5 +1,6 @@
 package com.LedgerFlow.api.dto;
 
+import com.LedgerFlow.domain.ledger.LedgerId;
 import com.LedgerFlow.domain.transfer.Transfer;
 import java.time.Instant;
 import java.util.UUID;
@@ -22,7 +23,7 @@ public record TransferResponse(
         transfer.destinationAccountId().value(),
         MoneyResponse.from(transfer.amount()),
         transfer.status().name(),
-        transfer.ledgerTransactionId().map(id -> id.value()).getOrNull(),
+        transfer.ledgerTransactionId().map(LedgerId::value).getOrNull(),
         transfer.audit().createdAt(),
         transfer.audit().updatedAt().getOrNull());
   }

@@ -73,7 +73,7 @@ public final class Money {
 
   public static Validation<Seq<MoneyErrors>, Money> restore(Currency currency, BigDecimal amount) {
     return Validation.combine(
-            Option.of(amount).toValidation((MoneyErrors) new MoneyErrors.MissingAmount()),
+            Option.of(amount).toValidation(new MoneyErrors.MissingAmount()),
             validateCurrency(currency))
         .ap(Money::new);
   }
