@@ -1,0 +1,15 @@
+.git
+.idea
+.vscode
+
+target/
+.mvn/wrapper/maven-wrapper.jar
+
+.env
+.env.*
+!.env.example
+
+*.log
+.DS_Store
+# Local TLS certificates and private keys
+infrastructure/nginx/certs/
