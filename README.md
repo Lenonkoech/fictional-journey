@@ -1,65 +1,247 @@
 # LedgerFlow
 
-LedgerFlow is a Java 25 financial ledger demonstrating immutable domain modeling, typed functional
-outcomes, double-entry posting, transactional persistence, and a Spring REST API.
+LedgerFlow is a functional financial ledger application built with Java 25, Spring Boot, and Vavr.
 
-## Capabilities
+The project demonstrates how functional programming principles, domain-driven design, and reliable transaction-processing patterns can be applied to financial software.
 
-- Immutable `Money` and `ExchangeRate` values with currency-safe arithmetic and Vavr outcomes.
-- Account creation, deposits, withdrawals, overdraft policy, suspension, reactivation, and closure.
-- Double-entry `LedgerEntry` and `LedgerTransaction` values. Posting requires at least one debit
-  and one credit, one currency, positive entries, and equal total debits and credits.
-- Immutable reversals that preserve the original transaction and generate opposite entries.
-- Transfer lifecycle (`PENDING`, `POSTED`, `FAILED`, `REVERSED`) and idempotency keys.
-- Application commands, use cases, services, repositories, idempotency, and unit-of-work ports.
-- PostgreSQL repositories, Flyway schema migration, row locking, advisory idempotency locks, and
-  transaction-local double writes to the transfer, account, ledger, and outbox tables.
-- REST endpoints with validation and modeled HTTP error responses.
-- A transactional outbox. When RabbitMQ is enabled, a scheduled dispatcher publishes pending
-  transfer events and marks them published.
-- Optional Redis idempotency lookup cache. PostgreSQL remains authoritative, and Redis failures
-  safely fall back to the database.
+It focuses on immutable domain modeling, explicit business rules, double-entry bookkeeping, transactional persistence, and predictable error handling.
+
+## Features
+
+- **Money and currencies:** Immutable monetary values, currency-safe arithmetic, and exchange-rate conversion.
+- **Account management:** Account creation, deposits, withdrawals, overdraft policies, suspension, reactivation, and closure.
+- **Double-entry bookkeeping:** Debit and credit entries, balanced ledger transactions, posting, and reversals.
+- **Transfers:** Account-to-account transfers with explicit lifecycle management and idempotency.
+- **Transactional persistence:** PostgreSQL repositories, Flyway migrations, and Spring-managed database transactions.
+- **Concurrency control:** Account row locking and PostgreSQL advisory locks for idempotency.
+- **REST API:** Account and transfer endpoints with request validation and structured error responses.
+- **Transactional outbox:** Persistent transfer events and scheduled publication through RabbitMQ.
+- **Redis integration:** Optional idempotency lookup caching with PostgreSQL as the authoritative store.
+- **Containerized infrastructure:** Docker Compose, a multi-stage Java Docker build, and an Nginx reverse proxy with local HTTPS configuration.
 
 ## Architecture
 
+LedgerFlow follows a layered architecture built around a functional core and an imperative shell.
+
 ```text
 com.LedgerFlow
-├── domain          # account, money, ledger, transfer; framework-independent
-├── application     # commands, ports, modeled errors, services, use cases
-├── infrastructure  # JDBC, Spring transactions, Redis, RabbitMQ, outbox
-└── api             # REST request/response models and controllers
+├── domain
+│   ├── account
+│   ├── money
+│   ├── ledger
+│   └── transfer
+│
+├── application
+│   ├── command
+│   ├── error
+│   ├── port
+│   ├── service
+│   └── usecase
+│
+├── infrastructure
+│   ├── cache
+│   ├── config
+│   ├── messaging
+│   ├── outbox
+│   └── persistence
+│
+└── api
+    ├── controllers
+    └── dto
 ```
 
-Domain construction and state transitions use immutable records/value objects and Vavr `Validation`,
-`Either`, and `Option`. Expected business failures are returned as typed values. Framework-specific
-details do not enter the domain.
+### Layer responsibilities
 
-## API
+| Layer | Responsibility |
+|---|---|
+| Domain | Financial models, value objects, business rules, and invariants. |
+| Application | Commands, use cases, application services, and ports. |
+| Infrastructure | JDBC repositories, transactions, Redis, RabbitMQ, and outbox processing. |
+| API | REST controllers, request DTOs, response DTOs, and HTTP error mapping. |
 
-Base path: `/api/v1`.
+### Functional Core, Imperative Shell
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `POST` | `/accounts` | Create an account |
-| `GET` | `/accounts/{id}` | Read an account and balance |
-| `POST` | `/accounts/{id}/deposits` | Deposit into an account |
-| `POST` | `/accounts/{id}/withdrawals` | Withdraw from an account |
-| `POST` | `/transfers` | Post a transfer; requires `Idempotency-Key` header |
-| `GET` | `/transfers/{id}` | Read a transfer |
-| `POST` | `/transfers/{id}/reversal` | Reverse a posted transfer |
+The domain layer is independent of Spring and infrastructure.
 
-Create account:
+Application services coordinate domain operations through interfaces defined as application ports. Infrastructure implementations provide database access, transaction management, caching, and messaging.
+
+This separation allows financial rules to be tested independently of external systems.
+
+## Domain Model
+
+### Money
+
+`Money` represents a monetary amount associated with an ISO currency.
+
+It uses `BigDecimal` for financial arithmetic and provides:
+
+- Currency-aware addition and subtraction.
+- Currency compatibility checks.
+- Monetary comparisons.
+- Exchange-rate conversion.
+- Explicit validation and typed domain errors.
+- Positive, zero, and negative amount checks.
+
+Invalid monetary operations return typed outcomes rather than relying on exceptions for ordinary business failures.
+
+### Accounts
+
+Accounts are immutable domain records with:
+
+- Generated account identifiers.
+- Account names and account types.
+- An associated currency.
+- A monetary balance.
+- An account status.
+- An overdraft policy.
+- Creation and update audit information.
+
+Supported domain operations include:
+
+- Account creation.
+- Deposits.
+- Withdrawals.
+- Overdraft enforcement.
+- Suspension.
+- Reactivation.
+- Closure.
+
+Account operations return new account values and preserve the original instance.
+
+A withdrawal can result in a negative balance when the account's overdraft policy permits it.
+
+An account can only be closed when its balance is zero.
+
+### Double-Entry Ledger
+
+The ledger records financial transactions using debit and credit entries.
+
+`LedgerTransaction` supports:
+
+- Draft transaction creation.
+- Transaction posting.
+- Double-entry validation.
+- Transaction reversal.
+
+Before posting, the ledger validates that:
+
+1. The transaction is in a valid posting state.
+2. It contains at least two entries.
+3. All entries use the same currency.
+4. Total debits equal total credits.
+
+A posted transaction cannot be modified through ordinary posting operations.
+
+### Transaction Reversals
+
+Ledger transactions are reversed by generating a new transaction with opposite entry directions.
+
+The original transaction is retained and marked as reversed. The reversal references the original transaction, preserving transaction history.
+
+### Transfers
+
+Transfers move funds between two accounts.
+
+The transfer lifecycle is represented by:
+
+| Status | Description |
+|---|---|
+| `PENDING` | Transfer has been created but not posted. |
+| `POSTED` | Transfer has been successfully processed. |
+| `FAILED` | Transfer processing has failed. |
+| `REVERSED` | A previously posted transfer has been reversed. |
+
+Transfer processing coordinates:
+
+- Source account withdrawal.
+- Destination account deposit.
+- Ledger transaction creation.
+- Ledger posting.
+- Transfer state updates.
+- Outbox event creation.
+
+Self-transfers are rejected.
+
+## Functional Programming
+
+LedgerFlow uses Vavr to introduce functional programming constructs into Java.
+
+| Construct | Usage |
+|---|---|
+| `Validation<E, T>` | Validated construction and accumulation of validation errors. |
+| `Either<L, R>` | Explicit success or failure results. |
+| `Option<T>` | Representation of optional values. |
+| Vavr collections | Immutable collection operations. |
+
+The project follows these conventions:
+
+- Prefer immutable records and value objects.
+- Avoid mutating domain state.
+- Represent expected business failures using typed errors.
+- Keep framework-specific concerns outside the domain.
+- Use `BigDecimal` instead of floating-point types for monetary calculations.
+- Inject `Clock` for deterministic time-dependent domain operations.
+
+## REST API
+
+The REST API uses the `/api/v1` base path for account and transfer operations.
+
+### Health Check
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/health` | Returns application health information. |
+
+### Account Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/api/v1/accounts` | Create an account. |
+| `GET` | `/api/v1/accounts/{id}` | Retrieve an account and its balance. |
+| `POST` | `/api/v1/accounts/{id}/deposits` | Deposit funds. |
+| `POST` | `/api/v1/accounts/{id}/withdrawals` | Withdraw funds. |
+
+Account creation example:
+
+```http
+POST /api/v1/accounts
+Content-Type: application/json
+```
 
 ```json
 {
-  "name": "Operating",
+  "name": "Operating Account",
   "type": "CHECKING",
   "currency": "KES",
   "overdraftLimit": 0
 }
 ```
 
-Transfer:
+The account type defaults to `CHECKING` when omitted, and the overdraft limit defaults to zero.
+
+Deposit or withdrawal example:
+
+```json
+{
+  "amount": 2500.00
+}
+```
+
+### Transfer Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/api/v1/transfers` | Initiate a transfer. |
+| `GET` | `/api/v1/transfers/{id}` | Retrieve transfer details. |
+| `POST` | `/api/v1/transfers/{id}/reversal` | Reverse a posted transfer. |
+
+Transfer example:
+
+```http
+POST /api/v1/transfers
+Idempotency-Key: transfer-request-001
+Content-Type: application/json
+```
 
 ```json
 {
@@ -70,82 +252,327 @@ Transfer:
 }
 ```
 
-Repeating a key with the same financial request returns the existing transfer. Reusing a key for a
-different request returns `409 Conflict`.
+### Idempotency
 
-## Persistence and Reliability
+Transfer creation requires an `Idempotency-Key` header.
 
-Flyway creates:
+The application handles repeated requests as follows:
 
-- `accounts`
-- `ledger_transactions`
-- `ledger_entries`
-- `transfers`
-- `outbox_events`
+| Scenario | Behavior |
+|---|---|
+| New idempotency key | Processes the transfer. |
+| Same key and same financial request | Returns the existing transfer. |
+| Same key and different financial request | Returns `409 Conflict`. |
+| Previously failed transfer | Returns a previously processed error. |
 
-Account rows are locked in UUID order to avoid transfer deadlocks. PostgreSQL advisory transaction
-locks serialize work for the same idempotency key even when the requests use different accounts.
-The transfer path persists account changes, balanced ledger entries, transfer state, and an outbox
-event in one Spring/JDBC transaction.
+Idempotency validation considers the source account, destination account, amount, currency, and key.
 
-The RabbitMQ dispatcher provides at-least-once delivery from the outbox. Consumers should deduplicate
-on `transferId` and event type if required.
+## Persistence
 
-## Technology
+PostgreSQL is the primary persistence layer.
 
-| Technology | Role |
-| --- | --- |
-| Java 25 / Maven 3.10.2 | Build and runtime |
-| Spring Boot 3.5.7 | Application, web, validation, JDBC, Redis, and AMQP foundations |
-| Vavr 1.1.0 | Immutable collections and typed outcomes |
-| PostgreSQL 17 / Flyway | Durable storage and schema versioning |
-| Redis 7 | Optional idempotency cache |
-| RabbitMQ 4 | Optional outbox event delivery |
-| JUnit 5, AssertJ, Mockito, Testcontainers | Unit and PostgreSQL integration tests |
-| Spotless / Google Java Format | Java formatting |
+Flyway manages the database schema.
 
-## Development Infrastructure
+The initial migration creates the following tables:
 
-Start PostgreSQL, Redis, and RabbitMQ:
+| Table | Responsibility |
+|---|---|
+| `accounts` | Account information, balances, status, and overdraft limits. |
+| `ledger_transactions` | Ledger transaction records and reversal references. |
+| `ledger_entries` | Debit and credit entries. |
+| `transfers` | Transfer details, status, and idempotency keys. |
+| `outbox_events` | Events awaiting publication. |
 
-```bash
-docker compose -f deployments/docker-compose.yml up -d
+### Transaction Management
+
+`SpringUnitOfWork` uses Spring's `TransactionTemplate` to execute application operations within database transactions.
+
+For a successful transfer, the application persists the following together:
+
+1. Updated source account.
+2. Updated destination account.
+3. Posted ledger transaction and entries.
+4. Posted transfer.
+5. Corresponding outbox event.
+
+Account records are locked using `SELECT ... FOR UPDATE`.
+
+Transfer processing acquires account locks in UUID order to reduce deadlock risk.
+
+PostgreSQL advisory transaction locks serialize requests using the same idempotency key.
+
+## Transactional Outbox and Messaging
+
+LedgerFlow implements the transactional outbox pattern to coordinate database transactions with asynchronous event publishing.
+
+Transfer events are stored in PostgreSQL as part of the transaction that processes the transfer.
+
+The event publisher currently records:
+
+- `transfer.posted`
+- `transfer.reversed`
+
+When RabbitMQ integration is enabled, a scheduled dispatcher:
+
+1. Retrieves unpublished events from `outbox_events`.
+2. Locks selected rows using `FOR UPDATE SKIP LOCKED`.
+3. Publishes event payloads to the `ledgerflow.events` exchange.
+4. Marks successfully published events with `published_at`.
+
+The configured exchange is:
+
+```text
+ledgerflow.events
 ```
 
-Development-only credentials are `ledgerflow` / `ledgerflow` and the default services expose
-PostgreSQL `5432`, Redis `6379`, RabbitMQ `5672`, and RabbitMQ management `15672`. Data is retained in
-named volumes.
+The configured queue is:
 
-Run with all optional adapters:
-
-```bash
-SPRING_PROFILES_ACTIVE=local ./mvnw spring-boot:run
+```text
+ledgerflow.transfer.events
 ```
 
-The `local` profile enables Redis and RabbitMQ. The default profile remains usable without either
-service because PostgreSQL and the transactional outbox are authoritative.
+The current queue binding uses the `transfer.reversed` routing key.
 
-Configuration may be overridden with `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_HOST`,
-`REDIS_PORT`, `REDIS_PASSWORD`, `RABBITMQ_HOST`, `RABBITMQ_PORT`, `RABBITMQ_USERNAME`, and
-`RABBITMQ_PASSWORD`.
+The outbox dispatcher provides at-least-once publication behavior. Consumers should account for possible duplicate deliveries and implement idempotent processing.
 
-## Build and Tests
+## Redis Idempotency Cache
 
-Java 25 is required.
+Redis provides an optional lookup cache for transfer idempotency.
+
+The cache stores a mapping between an idempotency key and its transfer identifier.
+
+Cache entries have a 24-hour TTL.
+
+PostgreSQL remains authoritative:
+
+- Database records are checked when the cache does not contain an entry.
+- Redis lookup failures fall back to PostgreSQL.
+- Redis write failures do not invalidate the persisted transfer.
+- A no-op cache implementation is available when Redis integration is disabled.
+
+## Technology Stack
+
+| Technology | Version | Purpose |
+|---|---|---|
+| Java | 25 | Primary language. |
+| Maven | 3.10.2 | Build and dependency management. |
+| Spring Boot | 3.5.7 | Application framework. |
+| Vavr | 1.1.0 | Functional programming constructs. |
+| PostgreSQL | 17 | Primary relational database. |
+| Flyway | Managed by dependencies | Database migrations. |
+| Redis | 7 | Optional idempotency caching. |
+| RabbitMQ | 4 | Asynchronous event publishing. |
+| H2 | Managed by Spring Boot | Test database. |
+| JUnit 5 | Spring Boot managed | Automated testing. |
+| AssertJ | 3.27.7 | Fluent assertions. |
+| Mockito | 5.21.0 | Mocking and application-layer tests. |
+| Testcontainers | Spring Boot managed | PostgreSQL integration testing. |
+| Spotless | 3.11.0 | Code formatting. |
+| Google Java Format | 2.0.0 | Java formatting convention. |
+
+## Getting Started
+
+### Prerequisites
+
+- Java 25 (Eclipse Temurin recommended).
+- Docker Engine.
+- Docker Compose.
+- Git.
+
+The Maven wrapper is configured to use Maven 3.10.2.
+
+Verify your Java installation:
+
+```bash
+java -version
+./mvnw -version
+```
+
+### Clone the Repository
+
+```bash
+git clone https://github.com/Lenonkoech/fictional-journey.git
+cd fictional-journey
+```
+
+### Start Infrastructure
+
+The Compose configuration is located at:
+
+```text
+infrastructure/compose.yml
+```
+
+Create a local environment file at `infrastructure/.env` containing the required local credentials:
+
+```dotenv
+DB_PASSWORD=ledgerflow
+RABBITMQ_PASSWORD=ledgerflow
+```
+
+Start the infrastructure services:
+
+```bash
+docker compose \
+  --env-file infrastructure/.env \
+  -f infrastructure/compose.yml \
+  up -d postgres redis rabbitmq
+```
+
+The development services expose:
+
+| Service | Host port | Container port |
+|---|---:|---:|
+| PostgreSQL | `5432` | `5432` |
+| Redis | `6378` | `6379` |
+| RabbitMQ | `5672` | `5672` |
+| RabbitMQ Management | `15672` | `15672` |
+
+The Compose configuration uses named volumes for PostgreSQL, Redis, and RabbitMQ data.
+
+### Run the Application
+
+To run the application with Redis and RabbitMQ integrations enabled, use the local profile:
+
+```bash
+SPRING_PROFILES_ACTIVE=local \
+REDIS_PORT=6378 \
+./mvnw spring-boot:run
+```
+
+The default application configuration uses PostgreSQL as the primary database and disables optional Redis and RabbitMQ integrations.
+
+The local profile enables both integrations.
+
+### Configuration
+
+The application supports the following environment variables:
+
+| Variable | Description |
+|---|---|
+| `DB_URL` | PostgreSQL JDBC URL. |
+| `DB_USERNAME` | PostgreSQL username. |
+| `DB_PASSWORD` | PostgreSQL password. |
+| `REDIS_HOST` | Redis hostname. |
+| `REDIS_PORT` | Redis port. |
+| `REDIS_PASSWORD` | Redis password. |
+| `RABBITMQ_HOST` | RabbitMQ hostname. |
+| `RABBITMQ_PORT` | RabbitMQ port. |
+| `RABBITMQ_USERNAME` | RabbitMQ username. |
+| `RABBITMQ_PASSWORD` | RabbitMQ password. |
+| `LEDGERFLOW_REDIS_ENABLED` | Enables or disables Redis integration. |
+| `LEDGERFLOW_RABBIT_ENABLED` | Enables or disables RabbitMQ integration. |
+
+## Docker and Nginx
+
+The repository includes a multi-stage Java Docker build.
+
+The build stage uses Eclipse Temurin 25 JDK Alpine to compile the application. The runtime stage uses the smaller Temurin 25 JRE Alpine image.
+
+The runtime image:
+
+- Contains the packaged application JAR.
+- Runs under an unprivileged `ledgerflow` user.
+- Exposes port `8080`.
+- Configures JVM memory using `MaxRAMPercentage`.
+
+Nginx is configured as a reverse proxy in the local infrastructure setup.
+
+Its current configuration:
+
+- Redirects HTTP traffic to HTTPS.
+- Supports TLS 1.2 and TLS 1.3.
+- Terminates HTTPS at Nginx.
+- Proxies application requests to `app:8080`.
+- Forwards the original host and proxy headers.
+
+The included TLS certificate is intended for local development using `localhost`. It is self-signed and should not be used as a production certificate.
+
+## Build and Testing
+
+Apply formatting:
 
 ```bash
 ./mvnw spotless:apply
+```
+
+Run tests:
+
+```bash
 ./mvnw test
+```
+
+Verify formatting:
+
+```bash
 ./mvnw spotless:check
+```
+
+Run the complete build:
+
+```bash
 ./mvnw clean verify
 ```
 
-Focused tests cover:
+Spotless formatting verification is bound to Maven's `verify` phase.
 
-- Ledger balancing, mixed currencies, posting state, and reversals.
-- Transfer lifecycle and idempotency matching.
-- Application-level balance updates and failure persistence.
-- REST validation and response mapping.
-- PostgreSQL migration, idempotent API behavior, outbox writes, and concurrent duplicate keys.
+### Testing Coverage
 
-Testcontainers integration tests run when Docker is available and are skipped otherwise.
+The test suite covers:
+
+- Money validation and arithmetic.
+- Account creation and validation.
+- Deposits and withdrawals.
+- Overdraft policy enforcement.
+- Account lifecycle transitions.
+- Double-entry ledger posting.
+- Mixed-currency and unbalanced transaction rejection.
+- Ledger transaction reversals.
+- Transfer lifecycle and idempotency.
+- Transfer failure handling.
+- Transfer reversal behavior.
+- REST request validation and response mapping.
+- PostgreSQL persistence and Flyway migrations.
+- Transfer atomicity and outbox event creation.
+- Concurrent duplicate idempotency requests.
+
+PostgreSQL integration tests use Testcontainers with PostgreSQL 17. They are configured to be disabled when Docker is unavailable.
+
+H2 is also included as a test dependency.
+
+## Engineering Principles
+
+LedgerFlow follows these development conventions:
+
+1. Keep domain objects immutable.
+2. Use `BigDecimal` for monetary values.
+3. Associate every monetary amount with an explicit currency.
+4. Model expected business failures with typed errors.
+5. Prefer Vavr functional types and immutable collections.
+6. Keep framework dependencies outside the domain.
+7. Enforce financial invariants before posting transactions.
+8. Preserve transaction history through reversals.
+9. Keep related financial database updates atomic.
+10. Use idempotency to protect against duplicate transfer requests.
+11. Keep PostgreSQL authoritative for financial state.
+12. Test domain behavior independently of infrastructure.
+
+## Project Status
+
+LedgerFlow has progressed from foundational value objects to a working functional ledger implementation.
+
+The repository currently includes:
+
+- Money and account domain models.
+- Ledger transactions and reversals.
+- Transfer lifecycle and processing.
+- Application services and use-case interfaces.
+- PostgreSQL persistence and Flyway migrations.
+- REST API endpoints.
+- Idempotency and concurrency controls.
+- Transactional outbox integration.
+- Optional Redis and RabbitMQ adapters.
+- Docker and Nginx development infrastructure.
+- Unit, API, and PostgreSQL integration tests.
+
+The project remains an evolving learning-driven implementation focused on financial correctness, functional programming, and reliable backend architecture.
