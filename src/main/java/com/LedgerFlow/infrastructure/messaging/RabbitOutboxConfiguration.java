@@ -25,6 +25,8 @@ public class RabbitOutboxConfiguration {
 
   @Bean
   Binding transferEventsBinding(Queue transferEventsQueue, DirectExchange ledgerFlowExchange) {
-    return BindingBuilder.bind(transferEventsQueue).to(ledgerFlowExchange).with("transfer.#");
+    return BindingBuilder.bind(transferEventsQueue)
+        .to(ledgerFlowExchange)
+        .with("transfer.reversed");
   }
 }

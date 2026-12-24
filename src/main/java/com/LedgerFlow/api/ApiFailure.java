@@ -2,6 +2,8 @@ package com.LedgerFlow.api;
 
 import com.LedgerFlow.api.dto.ApiErrorResponse;
 import com.LedgerFlow.application.error.ApplicationErrors;
+import com.LedgerFlow.domain.account.AccountErrors;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
@@ -29,21 +31,23 @@ final class ApiFailure {
   }
 
   private static String message(ApplicationErrors error) {
-    if (error instanceof ApplicationErrors.AccountNotFound notFound) {
-      return "Account not found: " + notFound.accountId();
+    if (error instanceof ApplicationErrors.AccountNotFound(UUID accountId)) {
+      return "Account not found: " + accountId;
     }
-    if (error instanceof ApplicationErrors.TransferNotFound notFound) {
-      return "Transfer not found: " + notFound.transferId();
+    if (error instanceof ApplicationErrors.TransferNotFound(UUID transferId)) {
+      return "Transfer not found: " + transferId;
     }
-    if (error instanceof ApplicationErrors.IdempotencyConflict conflict) {
-      return "Idempotency key is already associated with a different request: "
-          + conflict.idempotencyKey();
+    if (error instanceof ApplicationErrors.IdempotencyConflict(String idempotencyKey)) {
+      return "Idempotency key is already associated with a different request: " + idempotencyKey;
     }
-    if (error instanceof ApplicationErrors.TransferAlreadyProcessed processed) {
-      return "Transfer previously failed: " + processed.idempotencyKey();
+    if (error instanceof ApplicationErrors.TransferAlreadyProcessed(String idempotencyKey)) {
+      return "Transfer previously failed: " + idempotencyKey;
     }
-    if (error instanceof ApplicationErrors.TransferCannotBeReversed reversed) {
-      return reversed.reason();
+    if (error instanceof ApplicationErrors.TransferCannotBeReversed(String reason)) {
+      return reason;
+    }
+    if (error instanceof ApplicationErrors.AccountOperationFailed(AccountErrors failed)) {
+      return "Account operation rejected: " + failed.getClass().getSimpleName();
     }
     return "The requested operation could not be completed";
   }
